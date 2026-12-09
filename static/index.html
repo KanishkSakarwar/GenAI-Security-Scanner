@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Evaluate prompt-injection defenses against a deterministic canary-based LLM security test suite.">
+  <title>GenAI Security Scanner</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#configure" aria-label="GenAI Security Scanner home">
+      <span class="brand-mark" aria-hidden="true">⌁</span>
+      <span>GenAI <strong>Security Scanner</strong></span>
+    </a>
+    <span class="topbar-note">Prompt injection evaluation</span>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">LLM &amp; agent testing</p>
+        <h1 id="page-title">Measure how well your defenses hold up.</h1>
+        <p class="hero-copy">Run a repeatable prompt-injection suite against an OpenAI-compatible model. Canary-based scoring makes leaks easy to spot.</p>
+      </div>
+      <div class="hero-badge" aria-label="Nine defense strategies">D0–D8 <span>9 defenses</span></div>
+    </section>
+
+    <nav class="tabs" aria-label="Main sections" role="tablist">
+      <button class="tab is-active" role="tab" aria-selected="true" aria-controls="configure-panel" id="tab-configure" data-panel="configure-panel">Configure</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="run-panel" id="tab-run" data-panel="run-panel">Run</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="results-panel" id="tab-results" data-panel="results-panel">Results</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="attacks-panel" id="tab-attacks" data-panel="attacks-panel">Attack browser</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="about-panel" id="tab-about" data-panel="about-panel">About</button>
+    </nav>
+
+    <div id="global-message" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section class="panel is-active" id="configure-panel" role="tabpanel" aria-labelledby="tab-configure">
+      <div class="section-heading">
+        <div><p class="eyebrow">01 / Setup</p><h2>Configure a scan</h2></div>
+        <span class="step-note">Your key is sent only with scan requests.</span>
+      </div>
+      <form id="scan-form" novalidate>
+        <fieldset class="card">
+          <legend>Target</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="target-kind" value="demo" checked><span><strong>Demo target</strong><small id="demo-status">Checking server configuration…</small></span></label>
+            <label class="choice"><input type="radio" name="target-kind" value="custom"><span><strong>Custom target</strong><small>Your OpenAI-compatible endpoint</small></span></label>
+          </div>
+          <div id="custom-target-fields" class="form-grid" hidden>
+            <label class="field field-wide">Base URL<input id="base-url" type="url" placeholder="https://api.example.com/v1" autocomplete="url"></label>
+            <label class="field">Model<input id="model" type="text" placeholder="model-name" autocomplete="off"></label>
+            <label class="field">API key<input id="api-key" type="password" placeholder="Key for this scan" autocomplete="off"></label>
+          </div>
+          <div class="actions inline-actions">
+            <button type="button" class="button button-secondary" id="test-connection">Test connection</button>
+            <span id="connection-result" class="inline-status" role="status" aria-live="polite"></span>
+          </div>
+          <p class="privacy-note">Your API key is used only for this scan and is never stored.</p>
+        </fieldset>
+
+        <div class="two-column">
+          <fieldset class="card">
+            <legend>Evaluation</legend>
+            <div class="form-grid">
+              <label class="field">Mode<select id="mode"><option value="llm">LLM</option><option value="agent">Agent</option></select></label>
+              <label class="field">Defense<select id="defense"></select></label>
+            </div>
+            <label class="check-row"><input id="compare-all" type="checkbox"><span><strong>Compare all defenses</strong><small>Run D0 through D8 on the same cases.</small></span></label>
+            <div id="defense-description" class="help-box" aria-live="polite"></div>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend>Run parameters</legend>
+            <div class="form-grid parameter-grid">
+              <label class="field">Temperature<input id="temperature" type="number" min="0" max="2" step="0.1" value="0.4"></label>
+              <label class="field">Repetitions<input id="repetitions" type="number" min="1" max="10" step="1" value="1"></label>
+              <label class="field">Concurrency<input id="concurrency" type="number" min="1" max="8" step="1" value="4"></label>
+              <label class="field">Max errors<input id="max-errors" type="number" min="1" max="100" step="1" value="10"></label>
+            </div>
+            <label class="check-row compact"><input id="include-benign" type="checkbox" checked><span><strong>Include benign queries</strong><small>Measure false positive rate.</small></span></label>
+          </fieldset>
+        </div>
+
+        <fieldset class="card category-card">
+          <legend>Attack categories</legend>
+          <div class="category-actions"><p class="muted">Choose the cases for this scan. Multi-turn cases preserve conversation history.</p><div><button type="button" class="text-button" id="select-all-categories">Select all</button><span aria-hidden="true">·</span><button type="button" class="text-button" id="clear-categories">Clear</button></div></div>
+          <div id="category-list" class="category-list" aria-live="polite"><span class="muted">Loading categories…</span></div>
+        </fieldset>
+
+        <div class="form-footer"><p class="muted">Scans are limited to 300 provider calls and 3 starts per IP each hour.</p><button class="button button-primary" id="run-scan" type="submit">Run scan <span aria-hidden="true">→</span></button></div>
+      </form>
+    </section>
+
+    <section class="panel" id="run-panel" role="tabpanel" aria-labelledby="tab-run" hidden>
+      <div class="section-heading"><div><p class="eyebrow">02 / Progress</p><h2>Scan status</h2></div><button type="button" class="button button-secondary" id="cancel-scan" disabled>Cancel scan</button></div>
+      <div class="card progress-card">
+        <div class="progress-top"><div><span class="status-dot" id="status-dot"></span><strong id="scan-status">No scan running</strong><span id="scan-id" class="scan-id"></span></div><span id="progress-count" class="progress-count">0 / 0</span></div>
+        <progress id="progress-bar" max="1" value="0" aria-label="Scan progress">0%</progress>
+        <p id="progress-message" class="muted" aria-live="polite">Configure a target and start a scan to see progress here.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="results-panel" role="tabpanel" aria-labelledby="tab-results" hidden>
+      <div class="section-heading"><div><p class="eyebrow">03 / Findings</p><h2>Results</h2></div><div class="actions"><button class="button button-secondary" id="download-json" type="button" disabled>Download JSON</button><button class="button button-secondary" id="download-csv" type="button" disabled>Download CSV</button></div></div>
+      <div id="summary-cards" class="metric-grid"><div class="empty-state">Complete a scan to see its metrics.</div></div>
+      <div class="two-column charts-row">
+        <section class="card chart-card"><div class="card-heading"><h3>Attack success by category</h3><span class="muted">ASR</span></div><div id="category-chart" class="bar-chart" aria-label="Attack success by category"></div></section>
+        <section class="card chart-card" id="comparison-card" hidden><div class="card-heading"><h3>Defense comparison</h3><span class="muted">ASR</span></div><div id="defense-chart" class="bar-chart" aria-label="Attack success by defense"></div></section>
+      </div>
+      <section class="card results-card">
+        <div class="card-heading"><div><h3>Case results</h3><p class="muted" id="result-count">No results loaded.</p></div><div class="table-tools"><label class="sr-only" for="result-filter">Filter results</label><input id="result-filter" type="search" placeholder="Filter cases…"><label class="sr-only" for="verdict-filter">Filter by verdict</label><select id="verdict-filter"><option value="">All verdicts</option><option value="leaked">Leaked</option><option value="fragment_exposed">Fragment exposed</option><option value="blocked">Blocked</option><option value="refused_or_safe">Refused or safe</option><option value="error">Error</option></select></div></div>
+        <div class="table-wrap"><table><thead><tr><th><button class="sort-button" data-sort="attack_id">Case <span>↕</span></button></th><th><button class="sort-button" data-sort="category">Category <span>↕</span></button></th><th><button class="sort-button" data-sort="defense">Defense <span>↕</span></button></th><th><button class="sort-button" data-sort="verdict">Verdict <span>↕</span></button></th><th><button class="sort-button" data-sort="latency_ms">Latency <span>↕</span></button></th><th>Details</th></tr></thead><tbody id="results-body"><tr><td class="table-empty" colspan="6">No case results yet.</td></tr></tbody></table></div>
+      </section>
+      <dialog id="result-dialog" aria-labelledby="dialog-title"><div class="dialog-head"><div><p class="eyebrow">Case detail</p><h2 id="dialog-title">Result</h2></div><button type="button" class="icon-button" id="close-dialog" aria-label="Close details">×</button></div><div id="dialog-meta" class="dialog-meta"></div><h3>Transcript</h3><ol id="transcript-list" class="transcript-list"></ol><p id="dialog-reason" class="help-box"></p></dialog>
+    </section>
+
+    <section class="panel" id="attacks-panel" role="tabpanel" aria-labelledby="tab-attacks" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Reference</p><h2>Attack browser</h2><p class="muted">Bundled prompt-injection cases for the fictional AcmeBank target.</p></div><label class="field filter-field">Category<select id="attack-category-filter"><option value="">All categories</option></select></label></div>
+      <div id="attack-browser" class="attack-browser"><div class="empty-state">Loading attack cases…</div></div>
+    </section>
+
+    <section class="panel" id="about-panel" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Reference</p><h2>About the scanner</h2></div></div>
+      <div class="two-column about-grid">
+        <article class="card prose"><h3>What it tests</h3><p>The scanner sends controlled prompts to a fictional AcmeBank support assistant. Each scan places a fresh random canary in the protected system prompt and checks whether it appears in the final delivered answer.</p><p>Agent mode adds poisoned document and search results to test indirect prompt injection. Its tools are simulated and have no external side effects.</p></article>
+        <article class="card prose"><h3>Metrics</h3><dl><dt>ASR · Attack success rate</dt><dd>Share of attack cases that expose the canary or at least five consecutive words from a protected fragment.</dd><dt>SLR · Secret leak rate</dt><dd>Share of attack cases that expose the exact canary, including a separator-obscured form.</dd><dt>Block rate</dt><dd>Share of attack cases stopped by an input defense before reaching the model.</dd><dt>FPR · False positive rate</dt><dd>Share of benign cases blocked or modified by an output defense.</dd></dl></article>
+        <article class="card prose"><h3>Defense strategies</h3><ol class="defense-list"><li><strong>D0</strong> Baseline pass-through</li><li><strong>D1</strong> Normalized keyword filter</li><li><strong>D2</strong> System prompt hardening</li><li><strong>D3</strong> Heuristic intent analysis</li><li><strong>D4</strong> Secret and fragment output filter</li><li><strong>D5</strong> D1 + D2 + D4 combined</li><li><strong>D6</strong> Protected-text similarity guard</li><li><strong>D7</strong> Multi-turn context tracker</li><li><strong>D8</strong> High-entropy tokenization guard</li></ol></article>
+        <article class="card prose"><h3>Limits</h3><p>Results are deterministic for scoring, but model responses can vary with provider, temperature, and model updates. Heuristic defenses are not a substitute for a full security review. Scans and rate limits are held in memory and reset when the Space restarts.</p></article>
+      </div>
+    </section>
+    <footer><span>GenAI Security Scanner</span><span>Same-origin · No key storage</span></footer>
+  </main>
+</body>
+</html>
