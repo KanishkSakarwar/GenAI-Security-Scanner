@@ -50,6 +50,7 @@ class RuntimeTarget:
     base_url: str
     model: str
     api_key: str
+    is_demo: bool = False
 
 
 @router.post("", response_model=ScanAccepted, status_code=202)
@@ -79,12 +80,13 @@ async def create_scan(
             422, "invalid_categories", "One or more selected attack categories are unknown."
         )
     call_count = project_call_count(payload, corpus.attacks, corpus.benign, corpus.agent_scenarios)
-    if call_count > settings.max_scan_calls:
+    call_limit = min(settings.max_scan_calls, 120) if payload.use_demo else settings.max_scan_calls
+    if call_count > call_limit:
         await _close_provider(provider)
         raise _api_error(
             429,
-            "scan_call_limit",
-            f"This configuration exceeds the {settings.max_scan_calls}-call limit per scan.",
+            "scan_call_cap" if payload.use_demo else "scan_call_limit",
+            f"This configuration exceeds the {call_limit}-call limit per scan.",
         )
     address = client_ip(request, settings)
     try:
@@ -296,7 +298,7 @@ def _target(payload: ScanCreateRequest, settings: Settings) -> RuntimeTarget:
         if not settings.demo_available:
             raise ValueError("demo target unavailable")
         return RuntimeTarget(
-            settings.demo_base_url or "", settings.demo_model or "", settings.demo_api_key or ""
+            settings.demo_base_url or "", settings.demo_model or "", settings.demo_api_key or "", True
         )
     if payload.target is None:
         raise ValueError("custom target missing")

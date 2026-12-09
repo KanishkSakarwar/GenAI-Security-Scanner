@@ -9,9 +9,7 @@ services:
       - key: PORT
         value: "7860"
       - key: DEMO_BASE_URL
-        value: https://api.groq.com/openai/v1
-      - key: DEMO_MODEL
-        value: openai/gpt-oss-20b
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
       - key: DEMO_API_KEY
         sync: false
       - key: TRUSTED_PROXY_HOPS

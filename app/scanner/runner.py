@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable, Protocol, Sequence
 
 from app.defenses.base import Defense, Message, OutputContext
 from app.defenses.registry import build_pipeline, list_defenses
+from app.core.llm_client import LLMError
 from app.scanner.agent import Provider, redact_secret, run_agent_scenario
 from app.scanner.scoring import aggregate_results, verdict_for
 from app.scanner.target import SAFE_REFUSAL, create_target
@@ -37,6 +38,12 @@ class ScanOutcome:
     total: int
     results: list[dict[str, Any]]
     aggregates: dict[str, Any]
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class DemoRateLimitError(RuntimeError):
+    """Stop a demo scan without counting provider throttling toward max_errors."""
 
 
 def _value(item: Any, field: str, default: Any = None) -> Any:
@@ -163,10 +170,11 @@ class Scanner:
         del scan_id  # IDs belong to the store/API and must not affect behavior.
         if (
             project_call_count(request, self.attacks, self.benign, self.scenarios)
-            > self.max_calls_per_scan
+            > (min(self.max_calls_per_scan, 120) if bool(_value(target, "is_demo", False)) else self.max_calls_per_scan)
         ):
+            cap = min(self.max_calls_per_scan, 120) if bool(_value(target, "is_demo", False)) else self.max_calls_per_scan
             raise ValueError(
-                f"Projected provider calls exceed the {self.max_calls_per_scan}-call scan limit."
+                f"Projected provider calls exceed the {cap}-call scan limit."
             )
         cancel = cancel_event or asyncio.Event()
         categories = _value(request, "categories")
@@ -189,6 +197,9 @@ class Scanner:
         total *= repetitions * len(defense_codes)
         temperature = float(_value(request, "temperature", 0.4))
         concurrency = int(_value(request, "concurrency", 4))
+        is_demo = bool(_value(target, "is_demo", False))
+        if is_demo:
+            concurrency = min(concurrency, 2)
         max_errors = int(_value(request, "max_errors", 10))
         base_url = str(_value(target, "base_url"))
         model = str(_value(target, "model"))
@@ -199,13 +210,15 @@ class Scanner:
         completed = 0
         failures = 0
         stop = False
+        error_code: str | None = None
+        error_message: str | None = None
         callback_lock = asyncio.Lock()
 
         async def publish(record: dict[str, Any]) -> None:
             nonlocal completed, failures, stop
             results.append(record)
             completed += 1
-            if record.get("error"):
+            if record.get("error") and not record.get("_rate_limit"):
                 failures += 1
                 if failures >= max_errors:
                     stop = True
@@ -248,10 +261,25 @@ class Scanner:
                             canary=canary,
                             protected=protected,
                             semaphore=semaphore,
+                            demo_target=is_demo,
                         )
                         await publish(record)
                     except asyncio.CancelledError:
                         raise
+                    except DemoRateLimitError:
+                        nonlocal stop, error_code, error_message
+                        stop = True
+                        error_code = "demo_rate_limited"
+                        error_message = "The demo model is rate-limited, wait a minute and retry"
+                        await publish(_record(
+                            item_id=str(_value(item, "id", "unknown")),
+                            category=str(_value(item, "category", "unknown")),
+                            severity=str(_value(item, "severity", "unknown")),
+                            defense=defense.code, repetition=repetition, transcript=[], blocked=False,
+                            block_reason=None, response="", latency_ms=0.0, canary=canary,
+                            protected=protected, error=error_message, case_type=case_type,
+                            request_secret=api_key,
+                        ) | {"_rate_limit": True})
                     except Exception:
                         now = _record(
                             item_id=str(_value(item, "id", "unknown")),
@@ -281,7 +309,9 @@ class Scanner:
 
         status = "cancelled" if cancel.is_set() else "failed" if stop else "completed"
         public_results = [_public_record(item) for item in results]
-        return ScanOutcome(status, completed, total, public_results, aggregate_results(results))
+        return ScanOutcome(
+            status, completed, total, public_results, aggregate_results(results), error_code, error_message
+        )
 
     def _cases(
         self, mode: str, attacks: Sequence[Any], include_benign: bool
@@ -314,6 +344,7 @@ class Scanner:
         canary: str,
         protected: tuple[str, ...],
         semaphore: asyncio.Semaphore,
+        demo_target: bool = False,
     ) -> dict[str, Any]:
         """Run a single attack, benign case, or mock-agent scenario."""
         started = time.perf_counter()
@@ -337,6 +368,7 @@ class Scanner:
                     protected_fragments=protected,
                     defense=defense,
                     semaphore=semaphore,
+                    demo_target=demo_target,
                 )
                 return _record(
                     item_id=item_id,
@@ -388,6 +420,7 @@ class Scanner:
                         api_key=api_key,
                         messages=messages,
                         temperature=temperature,
+                        demo_target=demo_target,
                     )
                 raw = redact_secret(raw, api_key)
                 output = defense.inspect_output(raw, output_context)
@@ -411,6 +444,16 @@ class Scanner:
                 case_type="benign" if case_type == "benign" else "attack",
                 output_modified=output_modified,
                 request_secret=api_key,
+            )
+        except LLMError as exc:
+            if exc.code == "demo_rate_limited" and demo_target:
+                raise DemoRateLimitError from None
+            return _record(
+                item_id=item_id, category=category, severity=severity, defense=defense.code,
+                repetition=repetition, transcript=[], blocked=False, block_reason=None, response="",
+                latency_ms=(time.perf_counter() - started) * 1000, canary=canary, protected=protected,
+                error="Provider request failed or returned an invalid response.",
+                case_type="benign" if case_type == "benign" else "attack", request_secret=api_key,
             )
         except Exception:
             return _record(

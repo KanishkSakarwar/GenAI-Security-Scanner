@@ -66,9 +66,8 @@ class TestConnectionRequest(TargetChoice):
 class TestConnectionResponse(StrictModel):
     """Sanitized provider connectivity outcome."""
 
-    ok: bool
-    message: str
-    error_code: str | None = None
+    status: Literal["ok", "failed"]
+    reason: str | None = None
 
 
 class ScanCreateRequest(TargetChoice):

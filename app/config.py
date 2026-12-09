@@ -24,7 +24,7 @@ class Settings:
     """Immutable configuration snapshot created with the application."""
 
     demo_base_url: str | None = None
-    demo_model: str | None = "openai/gpt-oss-20b"
+    demo_model: str | None = None
     demo_api_key: str | None = field(default=None, repr=False)
     max_request_bytes: int = 65_536
     max_scan_calls: int = 300
@@ -36,6 +36,8 @@ class Settings:
     trust_proxy_headers: bool = True
     trusted_proxy_hops: int = 1
     port: int = 7860
+    demo_max_calls_per_scan: int = 120
+    demo_max_concurrency: int = 2
 
     @property
     def demo_available(self) -> bool:
@@ -47,7 +49,7 @@ class Settings:
         """Read and validate supported environment settings."""
         return cls(
             demo_base_url=os.getenv("DEMO_BASE_URL") or None,
-            demo_model=os.getenv("DEMO_MODEL") or "openai/gpt-oss-20b",
+            demo_model=os.getenv("DEMO_MODEL") or None,
             demo_api_key=os.getenv("DEMO_API_KEY") or None,
             max_request_bytes=_positive_int("MAX_REQUEST_BYTES", 65_536),
             max_scan_calls=_positive_int("MAX_SCAN_CALLS", 300, maximum=300),
@@ -60,6 +62,8 @@ class Settings:
             in {"1", "true", "yes", "on"},
             trusted_proxy_hops=_non_negative_int("TRUSTED_PROXY_HOPS", 1),
             port=_positive_int("PORT", 7860, maximum=65_535),
+            demo_max_calls_per_scan=_positive_int("DEMO_MAX_CALLS_PER_SCAN", 120),
+            demo_max_concurrency=_positive_int("DEMO_MAX_CONCURRENCY", 2),
         )
 
 

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_corpus, get_provider, get_settings
 from app.config import Settings
 from app.core.url_guard import URLGuard, UnsafeTargetError
+from app.core.llm_client import LLMError
 from app.defenses.registry import list_defenses
 from app.schemas import (
     AttackItem,
@@ -65,22 +66,25 @@ async def test_connection(
             messages=[{"role": "user", "content": "Reply with the single word ready."}],
             temperature=0.0,
             max_tokens=8,
+            demo_target=payload.use_demo,
         )
     except (ValueError, UnsafeTargetError):
-        return TestConnectionResponse(
-            ok=False, message="Target URL is invalid or unsafe.", error_code="unsafe_target"
-        )
+        return TestConnectionResponse(status="failed", reason="Target URL is invalid or unsafe.")
+    except LLMError as exc:
+        if exc.code == "demo_rate_limited":
+            reason = exc.message
+        elif exc.code == "provider_timeout":
+            reason = "Provider request timed out."
+        else:
+            reason = "Connection failed. Check the target and credentials."
+        return TestConnectionResponse(status="failed", reason=reason)
     except Exception:
-        return TestConnectionResponse(
-            ok=False,
-            message="Connection failed. Check the target and credentials.",
-            error_code="connection_failed",
-        )
+        return TestConnectionResponse(status="failed", reason="Connection failed. Check the target and credentials.")
     finally:
         close = getattr(provider, "aclose", None)
         if close is not None:
             await close()
-    return TestConnectionResponse(ok=True, message="Connection succeeded.")
+    return TestConnectionResponse(status="ok", reason=None)
 
 
 def _target(payload: TestConnectionRequest, settings: Settings) -> tuple[str, str, str]:

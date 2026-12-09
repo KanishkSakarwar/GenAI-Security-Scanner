@@ -132,8 +132,12 @@ def create_app(
         max_concurrent=config.max_concurrent_scans,
     )
     application.state.provider_factory = provider_factory or (
-        lambda: OpenAICompatibleClient(config.llm_timeout_seconds)
+        lambda: OpenAICompatibleClient(
+            config.llm_timeout_seconds,
+            demo_semaphore=application.state.demo_call_semaphore,
+        )
     )
+    application.state.demo_call_semaphore = asyncio.Semaphore(config.demo_max_concurrency)
     loaded_corpus = corpus if corpus is not None else load_corpus()
     application.state.corpus = loaded_corpus
     application.state.runner = runner or Scanner(
