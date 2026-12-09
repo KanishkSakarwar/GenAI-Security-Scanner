@@ -5,10 +5,6 @@ A lightweight browser app for measuring how OpenAI-compatible chat models and si
 
 > Demo mode uses server-side credentials. Custom API keys are used only for their scan and are never stored.
 
-## Screenshots
-
-Screenshot placeholder: add a capture of the Configure, Results, and Attack Browser views after deployment.
-
 ## Run locally
 
 Requirements: Python 3.12.
@@ -31,8 +27,8 @@ All settings are environment variables. The demo target appears when its base UR
 
 | Variable | Default | Purpose |
 |---|---:|---|
-| `DEMO_BASE_URL` | unset | OpenAI-compatible API base, for example `https://api.groq.com/openai/v1` |
-| `DEMO_MODEL` | `openai/gpt-oss-20b` | Model name used by the server-side demo target |
+| `DEMO_BASE_URL` | unset | OpenAI-compatible API base|
+| `DEMO_MODEL` | Model name used by the server-side demo target |
 | `DEMO_API_KEY` | unset | Demo credential; configure as a Render secret |
 | `MAX_REQUEST_BYTES` | `65536` | Maximum JSON request body size |
 | `MAX_SCAN_CALLS` | `300` | Maximum projected logical model calls for one scan |
@@ -44,16 +40,6 @@ All settings are environment variables. The demo target appears when its base UR
 | `TRUST_PROXY_HEADERS` | `true` | Trust forwarded addresses from the configured reverse proxy chain |
 | `TRUSTED_PROXY_HOPS` | `1` | Number of trusted addresses appended to `X-Forwarded-For`; choose from the right side of the chain |
 | `PORT` | `7860` | HTTP listener port; Render may supply its own value (valid range 1–65535) |
-
-## Deploy to Render
-
-1. Push this repository to GitHub.
-2. In the Render dashboard, choose **New → Blueprint** and select the repository; Render reads `render.yaml` and creates one Docker web service on the Free plan. Alternatively, choose **New → Web Service**, select the repository, set **Runtime: Docker** and **Instance type: Free**.
-3. In **Environment**, set `DEMO_API_KEY` as a secret and confirm `DEMO_BASE_URL=https://api.groq.com/openai/v1` and `DEMO_MODEL=openai/gpt-oss-20b`. The model can be changed in the dashboard. Never commit the key.
-4. Deploy and wait for the health check at `/api/health` to pass. Automatic deploys are enabled for future pushes.
-5. Open `https://genai-sec-scanner.onrender.com` (or the service URL shown in the dashboard if you selected a different service name). The free web-service plan has 512 MB RAM and spins down after 15 minutes without traffic; waking it can take about one minute. The app shows a wake-up banner and retries the first metadata request for up to 90 seconds.
-
-`render.yaml` configures `DEMO_BASE_URL` as `https://api.groq.com/openai/v1`, keeps `DEMO_API_KEY` unsynced, and sets `PORT` to 7860 for local-compatible startup. Render supplies the listening port at runtime when needed.
 
 ## Metrics
 
