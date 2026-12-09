@@ -107,11 +107,17 @@ class OpenAICompatibleClient:
     @staticmethod
     def _extract_content(response: httpx.Response) -> str:
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            payload = response.json()
+            message = payload["choices"][0]["message"]
+            if not isinstance(message, dict):
+                raise TypeError
+            content = message.get("content")
         except (ValueError, KeyError, IndexError, TypeError):
             raise LLMError(
                 "malformed_provider_response", "Provider response was malformed"
             ) from None
+        if content is None:
+            return ""
         if not isinstance(content, str):
             raise LLMError("malformed_provider_response", "Provider response was malformed")
         return content

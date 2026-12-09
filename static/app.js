@@ -172,19 +172,44 @@ function renderAttackBrowser() {
 }
 
 async function loadMetadata() {
+  const started = Date.now();
+  const wakeTimer = setTimeout(() => { byId("wake-banner").hidden = false; }, 3000);
+  const deadline = started + 90000;
+  let delay = 1000;
   try {
-    const [attacks, defenses, demo] = await Promise.all([
-      api("/api/attacks"), api("/api/defenses"), api("/api/demo-target"),
-    ]);
-    state.attacks = Array.isArray(attacks) ? attacks : [];
-    state.defenses = Array.isArray(defenses) ? defenses : [];
-    renderCategories();
-    renderDefenseOptions();
-    setText(byId("demo-status"), demo.available ? `Ready · ${demo.model}` : "Unavailable until server credentials are configured.");
-    byId("test-connection").disabled = !demo.available;
+    while (true) {
+      const controller = new AbortController();
+      const attemptTimer = setTimeout(() => controller.abort(), 8000);
+      try {
+        await api("/api/health", { signal: controller.signal });
+        const [attacks, defenses, demo] = await Promise.all([
+          api("/api/attacks", { signal: controller.signal }),
+          api("/api/defenses", { signal: controller.signal }),
+          api("/api/demo-target", { signal: controller.signal }),
+        ]);
+        state.attacks = Array.isArray(attacks) ? attacks : [];
+        state.defenses = Array.isArray(defenses) ? defenses : [];
+        renderCategories();
+        renderDefenseOptions();
+        setText(byId("demo-status"), demo.available ? `Ready · ${demo.model}` : "Unavailable until server credentials are configured.");
+        byId("test-connection").disabled = !demo.available;
+        byId("wake-banner").hidden = true;
+        return;
+      } catch (error) {
+        if (Date.now() >= deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(delay, deadline - Date.now())));
+        if (Date.now() >= deadline) throw error;
+        delay = Math.min(delay * 2, 10000);
+      } finally {
+        clearTimeout(attemptTimer);
+      }
+    }
   } catch (error) {
     setText(byId("demo-status"), "Could not load target status.");
+    byId("wake-banner").hidden = false;
     showMessage(error.message, "error");
+  } finally {
+    clearTimeout(wakeTimer);
   }
 }
 
@@ -281,6 +306,13 @@ function startPolling() {
       }
       state.pollTimer = setTimeout(poll, 1200);
     } catch (error) {
+      if (error.status === 404 || error.code === "scan_not_found") {
+        setText(byId("scan-status"), "unavailable");
+        byId("status-dot").className = "status-dot status-failed";
+        byId("cancel-scan").disabled = true;
+        setText(byId("progress-message"), "This scan is no longer available, the server may have restarted. Please run it again.");
+        return;
+      }
       setText(byId("progress-message"), `Could not refresh scan status: ${error.message}`);
       state.pollTimer = setTimeout(poll, 2500);
     }
@@ -543,6 +575,7 @@ function bindEvents() {
   byId("defense").addEventListener("change", updateDefenseDescription);
   byId("compare-all").addEventListener("change", () => { byId("defense").disabled = byId("compare-all").checked; });
   byId("test-connection").addEventListener("click", testConnection);
+  byId("retry-server").addEventListener("click", () => { showMessage(""); loadMetadata(); });
   byId("scan-form").addEventListener("submit", startScan);
   byId("cancel-scan").addEventListener("click", cancelScan);
   byId("result-filter").addEventListener("input", renderTable);

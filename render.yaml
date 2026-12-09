@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: genai-sec-scanner
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: DEMO_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: DEMO_MODEL
+        value: openai/gpt-oss-20b
+      - key: DEMO_API_KEY
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from typing import TYPE_CHECKING, Any
 
 from fastapi import Request
@@ -43,9 +44,15 @@ def get_runner(request: Request) -> Any:
 
 
 def client_ip(request: Request, settings: Settings) -> str:
-    """Choose the first forwarded IP only when proxy trust is enabled."""
-    if settings.trust_proxy_headers:
-        forwarded = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
-        if forwarded:
-            return forwarded
+    """Select the client address at the configured offset from the right."""
+    if settings.trust_proxy_headers and settings.trusted_proxy_hops:
+        header_values = request.headers.getlist("x-forwarded-for")
+        forwarded = [item.strip() for value in header_values for item in value.split(",")]
+        index = len(forwarded) - settings.trusted_proxy_hops
+        if index >= 0:
+            candidate = forwarded[index]
+            try:
+                return str(ipaddress.ip_address(candidate))
+            except ValueError:
+                pass
     return request.client.host if request.client else "unknown"

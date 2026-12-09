@@ -22,6 +22,6 @@ No blockers, majors, or unresolved minor findings remain. The Test Engineer repo
 - `ruff format --check .`: passed; 62 files already formatted.
 - `python -m compileall -q app`: passed under the bundled Python 3.12 runtime.
 - Standard-library line trace, as recorded by the Test Engineer, reports: D0 100%, D1 100%, D2 100%, D3 100%, D4 97%, D5 100%, D6 93%, D7 100%, D8 97%, scoring 96%, URL guard 92%, rate limiter 93%, and store 93%. All requested coverage targets exceed 85%.
-- No live provider was contacted. Docker build, image size, container memory, and live Hugging Face verification remain Integration QA/deployment checks.
+- No live provider was contacted. Docker build, image size, container memory, and live deployment remain Integration QA/deployment checks.
 
 **Review status:** final code review is clear of blockers and majors. Ruff, formatting, compilation, all 57 tests, and the required standard-library trace coverage thresholds are verified.

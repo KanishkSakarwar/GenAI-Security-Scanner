@@ -82,6 +82,38 @@ def test_health_metadata_and_security_headers(monkeypatch) -> None:
     ]
 
 
+def test_scan_id_missing_after_process_restart_returns_stable_404() -> None:
+    client = TestClient(create_app(settings=_settings()))
+    response = client.get("/api/scans/00000000-0000-0000-0000-000000000001")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "scan_not_found"
+
+
+def test_frontend_stops_polling_and_explains_lost_scan() -> None:
+    import re
+    from pathlib import Path
+
+    script = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text(encoding="utf-8")
+    assert (
+        "This scan is no longer available, the server may have restarted. Please run it again."
+        in script
+    )
+    match = re.search(
+        r'if \(error\.status === 404 \|\| error\.code === "scan_not_found"\) \{(?P<body>.*?)\n\s{6}\}',
+        script,
+        flags=re.DOTALL,
+    )
+    assert match is not None
+    assert "return;" in match.group("body")
+    assert "setTimeout(poll" not in match.group("body")
+    html = (Path(__file__).resolve().parents[1] / "static" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert "Waking up the server, this can take up to a minute" in html
+    assert 'id="retry-server"' in html
+    assert "started + 90000" in script
+
+
 def test_scan_key_is_absent_from_responses_logs_and_store(monkeypatch, caplog) -> None:
     _safe_url_validation(monkeypatch)
     factory = ProviderFactory()

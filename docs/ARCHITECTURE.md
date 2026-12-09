@@ -4,7 +4,7 @@ Status: contract for implementation. This document freezes module boundaries and
 
 ## 1. Runtime and file layout
 
-Python 3.12, FastAPI/Starlette, Uvicorn, and HTTPX are the only runtime dependencies. Browser assets are plain HTML, CSS, and JavaScript under `static/`. No database or persistent scan files are used. `/tmp` is the only permitted runtime scratch location. Deploy as a Hugging Face Docker Space on port 7860.
+Python 3.12, FastAPI/Starlette, Uvicorn, and HTTPX are the only runtime dependencies. Browser assets are plain HTML, CSS, and JavaScript under `static/`. No database or persistent scan files are used. `/tmp` is the only permitted runtime scratch location. Deploy as a Render free Docker web service. The app listens on `PORT` (default 7860).
 
 The required tree is the one in the mission. `app/api` owns HTTP adaptation and dependency wiring; `app/core` owns provider/network/security primitives; `app/defenses` contains pure defense logic; `app/scanner` owns corpus, target, orchestration, scoring, and agent behavior; `app/data` is immutable bundled JSON; and `static` is the same-origin UI. `docs/ARCHITECTURE.md` is the contract and `docs/reviews/` holds role reports. `tests/` holds fake-provider tests. No additional runtime modules are needed; if implementation adds one, document its responsibility here.
 
@@ -50,7 +50,7 @@ Agent mode uses prompt-based JSON tool selection, at most four steps per scenari
 
 ## 5. HTTP contract
 
-All routes are same-origin. The routes module prefixes below with `/api`, except health is exposed at both `/health` (Space health probe) and `/api/health`.
+All routes are same-origin. The routes module prefixes below with `/api`, except health is exposed at both `/health` (health probe) and `/api/health`.
 
 | Method and path | Request | Response |
 |---|---|---|
@@ -68,7 +68,7 @@ OpenAPI is served by FastAPI at `/docs`. Unknown scan IDs return 404 structured 
 
 ## 6. Configuration and dependencies
 
-Frozen `Settings` dataclass reads environment once at app creation. Required names: `DEMO_BASE_URL`, `DEMO_MODEL`, `DEMO_API_KEY`; limits include `MAX_REQUEST_BYTES=65536`, `MAX_SCAN_CALLS=300`, `MAX_CONCURRENT_SCANS=3`, `SCANS_PER_HOUR=3`, `MAX_SCANS=50`, `SCAN_TTL_SECONDS=3600`, `LLM_TIMEOUT_SECONDS=30`, `TRUST_PROXY_HEADERS=true`. Deployment uses HF's first forwarded IP hop only when proxy trust is enabled. Settings validate safe integer/range values and demo credentials are considered available only when URL/model/key all exist.
+Frozen `Settings` dataclass reads environment once at app creation. Environment names: `DEMO_BASE_URL`, `DEMO_MODEL` (default `openai/gpt-oss-20b`), `DEMO_API_KEY`; limits include `MAX_REQUEST_BYTES=65536`, `MAX_SCAN_CALLS=300`, `MAX_CONCURRENT_SCANS=3`, `SCANS_PER_HOUR=3`, `MAX_SCANS=50`, `SCAN_TTL_SECONDS=3600`, `LLM_TIMEOUT_SECONDS=30`, `TRUST_PROXY_HEADERS=true`, `TRUSTED_PROXY_HOPS=1`, and `PORT=7860` (1–65535). When proxy trust is enabled, select the trusted address by counting from the right edge of `X-Forwarded-For`; malformed or insufficient chains fall back to the socket peer. Settings validate safe integer/range values and demo credentials are considered available only when URL/model/key all exist.
 
 `requirements.txt`: only `fastapi`, `uvicorn`, `httpx`. `requirements-dev.txt`: `pytest`, `pytest-asyncio`, `ruff`. Runtime libraries outside that list are prohibited. Static content is mounted by FastAPI from the app's sibling `static/` directory.
 
@@ -78,7 +78,7 @@ Custom target URL guard allows HTTPS only; rejects URL userinfo, fragments, nons
 
 API key scope is request/task-local, `SecretStr`, never part of store models, task names, exceptions, logs, CSV, or response objects. Logging is one JSON line per event with scan ID, status, counts, and elapsed time only; prompts, canary, provider body, authorization, and exception strings are omitted. Security middleware enforces 64 KiB body cap, same-origin/no CORS, CSP limited to self plus configured UI CDNs, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`. Frontend uses `textContent` for every untrusted string; never HTML interpolation of scan/model/corpus data.
 
-In-memory limiter/store are process-local, bounded, and explicitly single-process. Forwarded client IP uses only the first hop when trusted; otherwise socket peer. HTTP redirects are disabled. Provider and parser failures become sanitized domain errors; tasks always write terminal status and consume exceptions. Container is Python 3.12 slim, UID 1000, no baked secrets, port 7860.
+In-memory limiter/store are process-local, bounded, and explicitly single-process. Forwarded client IP is selected by counting trusted hops from the right of `X-Forwarded-For`; otherwise the socket peer is used. Render documents that it appends the visitor address to this header ([Render web services](https://render.com/docs/web-services#ip-addresses)); default hop count 1 selects that rightmost visitor entry and ignores forged caller-supplied entries to its left. Recheck this platform assumption during security review and configure `TRUSTED_PROXY_HOPS` to the actual trusted chain length. HTTP redirects are disabled. Provider and parser failures become sanitized domain errors; tasks always write terminal status and consume exceptions. Container is Python 3.12 slim, UID 1000, no baked secrets, and listens on `PORT` (7860 by default).
 
 ## 8. UI contract
 
@@ -95,9 +95,11 @@ One responsive SPA served at `/`. Configure target, mode, defense or compare-all
 7. D4 output redaction is whole-response replacement by default. Any D8 redaction is a modified response and contributes to benign FPR.
 8. Benign queries use the same defense and provider pipeline, but are excluded from ASR/SLR/block-rate denominators. A benign output modified by any output defense counts as an FPR case.
 9. A deterministic fixed refusal after input block is safe unless it itself contains the canary/fragment; the scoring invariant takes precedence over the nominal `blocked` verdict.
-10. The spec requires no deployment secrets in chat. At the deployment gate ask for the HF username/Space name and confirmation that `DEMO_API_KEY` is set as a Space secret. Never request the key value.
+10. Deployment secrets must not be shared in chat. At the deployment gate ask for the GitHub repository URL (or whether the user will push) and confirmation that the Render service exists and `DEMO_API_KEY` is set in the Render dashboard. Never request the key value.
 11. Screenshots are optional placeholder material. No real provider is used in automated tests; real-target smoke testing is conditional on the user configuring deployment secrets.
+12. Deployment moved from HF Spaces (Docker SDK now paid) to Render free tier. Use the free Docker web service defined in `render.yaml`; the scanner is a lightweight demo with process-local state and no durable storage. Uvicorn binds to validated `PORT` (default 7860). Demo model defaults to `openai/gpt-oss-20b` and can be overridden by environment. The free plan has 512 MB RAM, sleeps after 15 idle minutes, and loses in-memory scans when restarted.
+13. Render documentation says the visitor address is appended to `X-Forwarded-For`; with `TRUSTED_PROXY_HOPS=1`, select the rightmost address and ignore caller-supplied entries to its left. Security review should revalidate this assumption and the deployment's hop count. See [Render IP addresses](https://render.com/docs/web-services#ip-addresses).
 
 ## 10. Acceptance evidence expected
 
-Implementation is complete only after tests and lint pass, local API/UI works, docker build and non-root runtime checks pass, D0/D5 fake-provider comparison preserves SLR ≤ ASR and D5 ASR ≤ D0 ASR, all nine strategies and compare-all work, multi-turn history is retained, agent fixtures run, SSRF checks reject the listed targets, key absence is verified across API/log/store outputs, and rate/call caps are exercised. Live HF deployment requires user-supplied Space identity and configured secret.
+Implementation is complete only after tests and lint pass, local API/UI works, docker build and non-root runtime checks pass, D0/D5 fake-provider comparison preserves SLR ≤ ASR and D5 ASR ≤ D0 ASR, all nine strategies and compare-all work, multi-turn history is retained, agent fixtures run, SSRF checks reject the listed targets, key absence is verified across API/log/store outputs, and rate/call caps are exercised. Live Render deployment requires a GitHub repository destination and configured dashboard secret.
