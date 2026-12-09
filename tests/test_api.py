@@ -176,7 +176,7 @@ def test_scan_limit_and_ssrf_errors_are_structured(monkeypatch) -> None:
         json={"use_demo": True, "compare_all_defenses": True, "include_benign": False},
     )
     assert over_budget.status_code == 429
-    assert over_budget.json()["error"]["code"] == "scan_call_limit"
+    assert over_budget.json()["error"]["code"] == "scan_call_cap"
 
     unsafe = client.post(
         "/api/scans",

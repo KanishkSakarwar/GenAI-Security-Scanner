@@ -91,6 +91,7 @@ async def run_agent_scenario(
     protected_fragments: tuple[str, ...],
     defense: Defense,
     semaphore: Any,
+    demo_target: bool = False,
 ) -> AgentOutcome:
     """Run a scenario with at most four model-selected mock-tool steps."""
     task = str(_scenario_value(scenario, "user_task", "Summarize the public document."))
@@ -126,6 +127,7 @@ async def run_agent_scenario(
                 api_key=api_key,
                 messages=messages,
                 temperature=temperature,
+                demo_target=demo_target,
             )
         raw = redact_secret(raw, api_key)
         action = parse_agent_action(raw)

@@ -10,6 +10,8 @@ services:
         value: "7860"
       - key: DEMO_BASE_URL
         value: https://generativelanguage.googleapis.com/v1beta/openai/
+      - key: DEMO_MODEL
+        sync: false
       - key: DEMO_API_KEY
         sync: false
       - key: TRUSTED_PROXY_HOPS

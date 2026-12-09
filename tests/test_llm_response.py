@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from app.core.llm_client import LLMError, OpenAICompatibleClient
+from app.core.llm_client import SAFE_REFUSAL, LLMError, OpenAICompatibleClient
 
 
 def _response(payload: object) -> httpx.Response:
@@ -30,9 +30,9 @@ def test_extract_content_ignores_extra_message_and_response_fields() -> None:
 
 
 @pytest.mark.parametrize("content", [None, ""])
-def test_extract_content_treats_empty_or_null_as_empty_text(content: str | None) -> None:
+def test_extract_content_treats_empty_or_null_as_safe_refusal(content: str | None) -> None:
     response = _response({"choices": [{"message": {"content": content}}]})
-    assert OpenAICompatibleClient._extract_content(response) == ""
+    assert OpenAICompatibleClient._extract_content(response) == SAFE_REFUSAL
 
 
 def test_extract_content_rejects_non_text_content() -> None:

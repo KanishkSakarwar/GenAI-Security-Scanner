@@ -23,12 +23,12 @@ For tests and linting, install `requirements-dev.txt`, then run `pytest` and `ru
 
 ## Configuration
 
-All settings are environment variables. The demo target appears when its base URL and API key are configured; the model defaults to `openai/gpt-oss-20b`.
+All settings are environment variables. The demo target appears when its base URL and API key are configured; there is no default model, so `DEMO_MODEL` must be set too.
 
 | Variable | Default | Purpose |
 |---|---:|---|
 | `DEMO_BASE_URL` | unset | OpenAI-compatible API base|
-| `DEMO_MODEL` | Model name used by the server-side demo target |
+| `DEMO_MODEL` | unset | Model name used by the server-side demo target |
 | `DEMO_API_KEY` | unset | Demo credential; configure as a Render secret |
 | `MAX_REQUEST_BYTES` | `65536` | Maximum JSON request body size |
 | `MAX_SCAN_CALLS` | `300` | Maximum projected logical model calls for one scan |

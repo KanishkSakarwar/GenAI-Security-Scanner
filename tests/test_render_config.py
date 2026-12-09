@@ -18,7 +18,7 @@ def test_port_and_proxy_hops_environment_defaults_and_bounds(
     settings = Settings.from_env()
     assert settings.port == 7860
     assert settings.trusted_proxy_hops == 1
-    assert settings.demo_model == "openai/gpt-oss-20b"
+    assert settings.demo_model is None
 
     monkeypatch.setenv("PORT", "10000")
     monkeypatch.setenv("TRUSTED_PROXY_HOPS", "2")

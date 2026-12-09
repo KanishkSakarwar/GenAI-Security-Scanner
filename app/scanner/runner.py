@@ -238,7 +238,7 @@ class Scanner:
                     queue.put_nowait((case_type, item, repetition))
 
             async def worker() -> None:
-                nonlocal stop
+                nonlocal stop, error_code, error_message
                 while not cancel.is_set() and not stop:
                     try:
                         case_type, item, repetition = queue.get_nowait()
@@ -267,7 +267,6 @@ class Scanner:
                     except asyncio.CancelledError:
                         raise
                     except DemoRateLimitError:
-                        nonlocal stop, error_code, error_message
                         stop = True
                         error_code = "demo_rate_limited"
                         error_message = "The demo model is rate-limited, wait a minute and retry"
