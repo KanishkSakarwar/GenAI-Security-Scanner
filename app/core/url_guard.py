@@ -61,11 +61,15 @@ class URLGuard:
         return ValidatedURL(url.rstrip("/"), hostname, port, frozenset(addresses), pinned)
 
     async def revalidate(self, target: ValidatedURL) -> None:
-        """Check the DNS answer set is unchanged immediately before connecting."""
+        """Re-resolve and reject only if any answer is no longer a public address.
+
+        The connection is pinned to ``target.pinned_address``, so a DNS change cannot
+        redirect the request. Large providers (for example Google) rotate which public
+        IPs they return per lookup, so requiring identical answer sets would reject
+        legitimate targets intermittently.
+        """
         addresses = await self._resolve(target.hostname, target.port)
         self._check(addresses)
-        if frozenset(addresses) != target.addresses:
-            raise UnsafeTargetError("Target DNS answers changed during validation")
 
     @staticmethod
     def pinned_request(target: ValidatedURL, suffix: str) -> tuple[str, str, dict[str, str]]:

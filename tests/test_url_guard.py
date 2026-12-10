@@ -41,7 +41,7 @@ async def test_credentials_query_fragment_and_nonstandard_port_rejected() -> Non
 
 
 @pytest.mark.asyncio
-async def test_dns_answer_change_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_rotating_public_dns_answers_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
     guard = URLGuard()
     answers = [{"8.8.8.8"}, {"1.1.1.1"}]
 
@@ -51,7 +51,23 @@ async def test_dns_answer_change_is_rejected(monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr(guard, "_resolve", resolve)
     target = await guard.validate("https://public.example/v1")
-    with pytest.raises(UnsafeTargetError, match="changed"):
+    await guard.revalidate(target)
+
+
+@pytest.mark.asyncio
+async def test_dns_rebinding_to_private_address_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard = URLGuard()
+    answers = [{"8.8.8.8"}, {"10.0.0.5"}]
+
+    async def resolve(hostname: str, port: int) -> set[str]:
+        del hostname, port
+        return answers.pop(0)
+
+    monkeypatch.setattr(guard, "_resolve", resolve)
+    target = await guard.validate("https://public.example/v1")
+    with pytest.raises(UnsafeTargetError, match="non-public"):
         await guard.revalidate(target)
 
 
