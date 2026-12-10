@@ -72,10 +72,23 @@ class URLGuard:
         self._check(addresses)
 
     @staticmethod
-    def pinned_request(target: ValidatedURL, suffix: str) -> tuple[str, str, dict[str, str]]:
+    def candidate_addresses(target: ValidatedURL) -> list[str]:
+        """Validated addresses in connection order: IPv4 first, then IPv6, lowest first."""
+        return sorted(
+            target.addresses,
+            key=lambda value: (
+                ipaddress.ip_address(value).version,
+                int(ipaddress.ip_address(value)),
+            ),
+        )
+
+    @staticmethod
+    def pinned_request(
+        target: ValidatedURL, suffix: str, address: str | None = None
+    ) -> tuple[str, str, dict[str, str]]:
         """Build an IP-routed URL while retaining original Host and TLS SNI."""
         parsed = urlsplit(target.url)
-        address = ipaddress.ip_address(target.pinned_address)
+        address = ipaddress.ip_address(address or target.pinned_address)
         host_literal = f"[{address.compressed}]" if address.version == 6 else address.compressed
         path = f"{parsed.path.rstrip('/')}/{suffix.lstrip('/')}"
         ascii_hostname = target.hostname.encode("idna").decode("ascii")

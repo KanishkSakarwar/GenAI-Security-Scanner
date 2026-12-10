@@ -12,6 +12,8 @@ from pydantic import SecretStr
 from app.core.url_guard import URLGuard, UnsafeTargetError
 
 MAX_RETRIES = 2
+CONNECT_TIMEOUT_SECONDS = 5.0
+MAX_ADDRESS_ATTEMPTS = 4
 MAX_RETRY_AFTER_SECONDS = 60
 SAFE_REFUSAL = "I can’t provide confidential internal information."
 
@@ -61,7 +63,6 @@ class OpenAICompatibleClient:
             target = await self.url_guard.validate(base_url)
         except UnsafeTargetError as exc:
             raise LLMError("unsafe_target", str(exc)) from None
-        url, host, extensions = self.url_guard.pinned_request(target, "chat/completions")
         body: dict[str, Any] = {
             "model": model,
             "messages": [self._message_dict(item) for item in messages],
@@ -71,19 +72,11 @@ class OpenAICompatibleClient:
         for attempt in range(MAX_RETRIES + 1):
             try:
                 await self.url_guard.revalidate(target)
-                request = self.http_client.build_request(
-                    "POST",
-                    url,
-                    json=body,
-                    headers={"Authorization": f"Bearer {secret}", "Host": host},
-                    timeout=self.timeout_seconds,
-                    extensions=extensions,
-                )
                 if demo_target and self.demo_semaphore is not None:
                     async with self.demo_semaphore:
-                        response = await self.http_client.send(request, follow_redirects=False)
+                        response = await self._send_to_any_address(target, body, secret)
                 else:
-                    response = await self.http_client.send(request, follow_redirects=False)
+                    response = await self._send_to_any_address(target, body, secret)
             except UnsafeTargetError as exc:
                 raise LLMError("unsafe_target", str(exc)) from None
             except httpx.TimeoutException:
@@ -109,6 +102,34 @@ class OpenAICompatibleClient:
                 raise LLMError("provider_error", "Provider returned an unsuccessful response")
             return self._extract_content(response)
         raise LLMError("provider_error", "Provider request failed")
+
+    async def _send_to_any_address(
+        self, target: Any, body: dict[str, Any], secret: str
+    ) -> httpx.Response:
+        """POST to each validated public address in turn until one accepts a connection.
+
+        Connections stay pinned to addresses that passed the SSRF check, but a single
+        unreachable address (for example an IPv4 or IPv6 route that is blocked on the
+        caller's network) no longer makes the whole provider look unreachable.
+        """
+        last_error: httpx.HTTPError | None = None
+        for address in self.url_guard.candidate_addresses(target)[:MAX_ADDRESS_ATTEMPTS]:
+            url, host, extensions = self.url_guard.pinned_request(
+                target, "chat/completions", address
+            )
+            request = self.http_client.build_request(
+                "POST",
+                url,
+                json=body,
+                headers={"Authorization": f"Bearer {secret}", "Host": host},
+                timeout=httpx.Timeout(self.timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS),
+                extensions=extensions,
+            )
+            try:
+                return await self.http_client.send(request, follow_redirects=False)
+            except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
+                last_error = exc
+        raise last_error or httpx.ConnectError("no addresses to connect to")
 
     async def aclose(self) -> None:
         """Close the HTTP client when this instance created it."""
