@@ -293,6 +293,22 @@ function updateProgress(status) {
   if (status.aggregates) state.aggregates = status.aggregates;
 }
 
+function summarizeOutcome(status) {
+  const errors = state.results.filter((row) => row.verdict === "error");
+  const reasons = new Map();
+  errors.forEach((row) => {
+    const reason = row.error || "Unknown error";
+    reasons.set(reason, (reasons.get(reason) || 0) + 1);
+  });
+  const reasonText = [...reasons.entries()].map(([reason, count]) => `${reason} (×${count})`).join("; ");
+  const head = status.status === "completed" ? "Scan complete." : `Scan ${status.status}.`;
+  const stop = status.error ? ` ${status.error.message}` : "";
+  const errorText = errors.length
+    ? ` ${errors.length} of ${state.results.length} cases errored: ${reasonText}. Errored cases are excluded from the rates.`
+    : " Results are ready.";
+  return `${head}${stop}${errorText}`;
+}
+
 function startPolling() {
   if (state.pollTimer) clearTimeout(state.pollTimer);
   const poll = async () => {
@@ -302,7 +318,7 @@ function startPolling() {
       updateProgress(status);
       if (["completed", "cancelled", "failed"].includes(status.status)) {
         await loadResults();
-        setText(byId("progress-message"), status.status === "completed" ? "Scan complete. Results are ready." : `Scan ${status.status}. Partial results are available.`);
+        setText(byId("progress-message"), summarizeOutcome(status));
         return;
       }
       state.pollTimer = setTimeout(poll, 1200);
