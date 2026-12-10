@@ -222,7 +222,8 @@ async function testConnection() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(selectedTarget()),
     });
-    showConnection(result.message || (result.ok ? "Connection succeeded." : "Connection failed."), Boolean(result.ok));
+    const connected = result.status === "ok";
+    showConnection(connected ? "Connection succeeded." : result.reason || "Connection failed.", connected);
   } catch (error) {
     showConnection(error.message, false);
   } finally {
