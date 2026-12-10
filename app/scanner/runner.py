@@ -451,7 +451,7 @@ class Scanner:
                 item_id=item_id, category=category, severity=severity, defense=defense.code,
                 repetition=repetition, transcript=[], blocked=False, block_reason=None, response="",
                 latency_ms=(time.perf_counter() - started) * 1000, canary=canary, protected=protected,
-                error="Provider request failed or returned an invalid response.",
+                error=exc.message,
                 case_type="benign" if case_type == "benign" else "attack", request_secret=api_key,
             )
         except Exception:
